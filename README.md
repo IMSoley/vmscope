@@ -4,15 +4,11 @@
 
 <h1 align="center">vmscope</h1>
 
-Some scripts hide their program. What you download is an array of numbers, the *bytecode*, and a small interpreter that runs it, a *virtual machine* (VM) written in JavaScript. Reading the script shows you the interpreter. The program is in the numbers.
-
-vmscope is a command line debugger for such scripts. It opens the page in Chrome, finds the loop that reads the bytecode, and checks at real stops that it reads the instructions the way the page does.
-
-It also helps you see how a page behaves from one visit to the next. Some visits get through a bot check and others do not. vmscope records the scripts, requests and cookie names of each visit and puts them side by side. It shows what differed. It does not see how a server decides.
+**vmscope is a command line debugger for virtual machines written in JavaScript, the kind that bot checks such as Cloudflare use to hide their code. It opens the page in Chrome, finds the loop that runs the hidden program, checks at real stops that it reads the instructions correctly, and compares visits to show what differed between them.**
 
 - **For:** reverse engineers and security researchers who look at obfuscated scripts, for example bot checks.
 - **You get:** the bytecode as files, the checked instructions in order, a table of what differed between visits, and a recording of each run that others can check without a browser.
-- **Runs on:** Chrome on macOS.
+- **Runs on:** Chrome on macOS. Linux is being tested.
 - **Status:** not released. The code is not in this repository yet.
 
 ## What it adds to CDP
@@ -30,17 +26,18 @@ vmscope drives Chrome through the Chrome DevTools Protocol (CDP). CDP can stop a
 
 ## Vendors
 
-Measured on live pages on 30 December 2026, with Chrome 159 on macOS.
+vmscope looks for the shape of a VM, not for a vendor's name. When a vendor ships a new build, vmscope keeps working as long as the loop still has a known shape.
 
-| Vendor | Result | What was seen |
+| Vendor | Status | Where it stands |
 |---|---|---|
-| **Cloudflare** (challenge page and Turnstile) | ✅ verified | All 6 loops in one full visit, 3 in the page and 3 in the widget. Over 3 visits, each with a new build, 333 of 333 checks matched. Two of these visits were cut short. |
-| **Humbucker** | ✅ verified in part | 6 of 9 loops in each of 4 visits. The other 3 never ran. |
-| **DataDome** | ❔ open | One page visited, no loop found in its script. We do not know if it holds a VM. |
-| **Akamai** | ⬜ not tested yet | The page we visited showed no script. |
-| **Kasada** | ⬜ not tested yet | The page we visited showed no Kasada script. |
+| **Cloudflare** (challenge page and Turnstile) | ✅ works | All 6 VM loops checked on a live page, 3 in the page and 3 in Turnstile. 333 of 333 checks matched, across three different builds. |
+| **Humbucker** | ✅ works | 6 VM loops checked on a live page, in every one of 4 visits. 3 more were found, but the page did not run them. |
+| **DataDome** | 🔨 work in progress | The VM in its slider captcha is analyzed. Support is being built now. |
+| **Akamai** | 🔨 work in progress | The VM is analyzed from saved scripts. Support is planned next. |
+| **Kasada** | 🔨 work in progress | The VM is analyzed from saved scripts. Support is planned next. |
+| **F5 Shape** | 🔨 work in progress | The VM is analyzed from saved scripts. Support is planned next. |
 
-vmscope looks for the shape of the loop, not for a vendor. A new build needs no update as long as its loop has a known shape.
+Cloudflare and Humbucker were measured on 30 December 2026 with Chrome 159 on macOS. More vendors will follow.
 
 It does not solve or bypass a challenge. With `--person` you can solve one yourself in the window, and vmscope shows page by page what it saw before and after.
 
@@ -54,11 +51,11 @@ flowchart TB
     hold["1 · Hold it before it runs"] --> find["2 · Find the loop, set breakpoints"]
     find --> stop["3 · Let it run until the loop reads<br/><code>op = code[pc]</code>"]
     stop -->|"code is 17, 4, 92, 8 and pc is 2"| compute["4 · Compute: op must be 92"]
-    stop -->|"one step later"| page["The page's own op is 92"]
+    stop -->|"a few steps later"| page["The page's own op is 92"]
     compute --> compare{"5 · Same?"}
     page --> compare
     compare -.->|"next check"| stop
-    compare --> save[("6 · Save scripts, events, gaps")]
+    compare --> save[("6 · Save scripts and events")]
     save --> result["7 · Work out the result from the files"]
     result --> yes(["Dispatch verified"])
     result --> no(["No verdict, and why"])
@@ -69,9 +66,9 @@ flowchart TB
     class compare,yes hot
 ```
 
-The numbers are an example. The page's script is not changed, and values are read without running the page's code. Each script is parsed in a separate process with limits on time and memory, because it is untrusted.
+The numbers are an example. The page's script is not changed. For some loops, vmscope runs a copy of the page's own decoding step, and Chrome refuses it if it would change anything in the page. Each script is parsed in a separate process with limits on time and memory, because it is untrusted.
 
-**`Dispatch verified`** means that every check that gave an answer matched, at 16 stops per loop unless you ask for more. A single mismatch means no verdict for that loop. It does not mean that every instruction was checked, or that you now know what the program does.
+**`Dispatch verified`** means that every check that gave an answer matched. vmscope aims for 16 matching checks per loop. If the page ends earlier, 4 can be enough, and the output says how many there were. A single mismatch means no verdict for that loop. It does not mean that every instruction was checked, or that you now know what the program does.
 
 ## Commands
 
@@ -80,23 +77,25 @@ vmscope run https://example.com --save out   # visit the page and save what was 
 vmscope verify out                           # check the recording again, without a browser
 vmscope trace out                            # list the checked instructions in order
 vmscope code out bytecode                    # write the bytecode to files
-vmscope diff before after                    # compare one loop in two recordings of 3 or more runs
+vmscope diff before after                    # compare one loop in two recordings, each made with --repeat 3
 vmscope explain VMS-RUN-001                  # explain a result code
-vmscope compare-watch https://example.com    # visit with and without the debugger, show what differs
-vmscope mcp --dir recordings                 # let an AI agent use these commands (MCP)
+vmscope compare https://example.com --vary level=off,full   # with and without the debugger: what differs?
+vmscope mcp --dir recordings                 # let an AI agent read your recordings (MCP)
 ```
+
+If a page has more than one loop, `trace` and `diff` list them, and you choose one with `--subject`. `--vary` also takes `profile=fresh,incognito` and a few other settings.
 
 All but `mcp` can print JSON with `--json`. The MCP server only reads saved recordings. An agent can open pages only if you add `--allow-run`.
 
-A recording holds full addresses and response bodies. Look through it before you share it. Use vmscope only on pages you are allowed to examine.
+A recording holds full addresses and the text of every script. Look through it before you share it. Use vmscope only on pages you are allowed to examine.
 
 ## Limits
 
-- **A sample, not a full trace:** 16 stops per loop, 64 at most, and up to 16 loops per run. For every instruction, a patched browser engine such as [firefox-reverse](https://github.com/WhiteNightShadow/firefox-reverse) is the better choice today.
+- **A sample, not a full trace:** 16 matching checks per loop, up to 64 if you ask for them, and up to 16 loops per run. Tracing every instruction is on the roadmap.
 - **Known loop shapes only.** If it finds none, the page can still have a VM. It does not look inside WebAssembly.
 - **A blind moment in Chrome 159:** after a page asks for another document, no breakpoint stops until that document arrives or the request ends. vmscope records it.
-- **It can be noticed.** Stops take time, and a page can measure time. `compare-watch` shows what differed with and without them, but not why.
-- **Only Chrome on macOS** is tested. The current version has not run on Linux yet. Other browsers and systems are not supported.
+- **It can be noticed.** Stops take time, and a page can measure time. `compare` can also visit a page without the debugger and show what differed, but not why.
+- **Chrome only,** tested on macOS. On Linux, 1,150 offline tests and 33 of 35 tests in Chrome passed on 31 December 2026. The other two need a screen, and the server had none. Other browsers and systems are not supported.
 
 ## Roadmap
 
@@ -109,22 +108,23 @@ A recording holds full addresses and response bodies. Look through it before you
 | ✅ | Save a run and verify it without a browser |
 | ✅ | Trace, bytecode export, comparing two recordings |
 | ✅ | `--person`: act in the page yourself, see each page before and after |
-| ✅ | `compare-watch`: visit a page with and without the debugger, and see what differs |
+| ✅ | `compare`: visit a page several times with one thing changed, such as the debugger or an incognito window, and see what differs |
 | ✅ | MCP server, so that an AI agent can use vmscope |
 | 🔨 | How a visit ended: passed, refused, still at a challenge, or in a loop |
-| ⬜ | Compare a normal, an incognito and a returning visit |
-| ⬜ | List what differed between visits that passed and visits that failed |
+| ⬜ | Compare a first visit with a returning one |
+| 🔨 | List what differed between visits that passed and visits that failed |
 | ⬜ | Which script and line sent a request, as far as Chrome tells |
 | ⬜ | One report per run that lists everything loaded and everything missed |
 | ⬜ | Which browser values a script reads, and which it looked for and did not find |
 | ⬜ | `disasm`: a listing of the bytecode that marks each line as observed or computed |
-| ⬜ | Akamai, Kasada and DataDome on live pages |
-| ⬜ | Tested on Linux |
+| 🔨 | Count how often each part of a script ran, without the debugger |
+| 🔨 | Show only a part of a long trace |
+| 🔨 | DataDome, Akamai, Kasada and F5 Shape on live pages |
+| 🔨 | Tested on Linux |
 
 | | Later |
 |---|---|
 | ⬜ | Trace every instruction instead of a sample |
-| ⬜ | Show only a part of a long trace |
 | ⬜ | Read values at a place you choose, also in scripts without a VM |
 | ⬜ | Report what changed between two builds of a script |
 | ⬜ | Search a recording for a value, and list the strings decoded at run time |
@@ -137,4 +137,4 @@ A recording holds full addresses and response bodies. Look through it before you
 
 ## License
 
-MIT
+[MIT](LICENSE)
