@@ -92,7 +92,7 @@ The outputs below are from real visits to pages with a Cloudflare challenge. The
 
 ### `run`: find the VM and check it
 
-```sh
+```nushell
 vmscope run https://example.com --save out
 ```
 
@@ -109,7 +109,7 @@ Summary 102d9aef1ab7:0 at 0:288001: verified in 1, different in 0, of 1 runs.
 
 ### `--person`: solve the challenge yourself
 
-```sh
+```nushell
 vmscope run https://example.com --person --save solved
 ```
 
@@ -119,7 +119,7 @@ Shows the browser window and waits while you click the checkbox, move the slider
 
 ### `compare`: change one thing and see what differs
 
-```sh
+```nushell
 vmscope compare https://example.com --vary level=off,full --expect "Welcome" --save visits
 ```
 
@@ -153,7 +153,7 @@ Bytecode loops: 7 in 98 scripts.
 
 ### `outcomes`: what separates the visits that passed
 
-```sh
+```nushell
 vmscope outcomes visits --pack cloudflare.json
 ```
 
@@ -169,7 +169,7 @@ passed: 3 visits. not passed: 3 visits.
 
 ### `complete`: what was not seen
 
-```sh
+```nushell
 vmscope complete out
 ```
 
@@ -179,7 +179,7 @@ Goes through a saved visit and answers eight questions, such as "was everything 
 
 ### `trace`: the checked instructions in order
 
-```sh
+```nushell
 vmscope trace out --subject f59173be257e:0 --steps 1..3
 ```
 
@@ -195,7 +195,7 @@ Each line is one instruction: where the VM was in its bytecode (`counter`), the 
 
 ### `code`: the bytecode as files
 
-```sh
+```nushell
 vmscope code out bytecode
 ```
 
@@ -205,7 +205,7 @@ Writes the bytecode of each checked loop as JSON and, if it fits, as plain bytes
 
 ### `diff`: one loop in two recordings
 
-```sh
+```nushell
 vmscope diff monday friday
 ```
 
@@ -215,7 +215,7 @@ Compares the same loop in two recordings, each made with `--repeat 3` or more.
 
 ### `verify`: check a recording without a browser
 
-```sh
+```nushell
 vmscope verify out
 ```
 
@@ -225,7 +225,7 @@ Works out the result again from the saved files alone.
 
 ### `mcp`: let an AI agent use it
 
-```sh
+```nushell
 vmscope mcp --dir recordings
 ```
 
