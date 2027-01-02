@@ -21,7 +21,7 @@ vmscope drives Chrome through the Chrome DevTools Protocol (CDP). CDP can stop a
 | Be there in time | a script can finish before your breakpoint is set | holds every script before it runs, also in iframes, workers and `eval` |
 | Know the instruction | shows variables, not what they mean | computes the next instruction number (*opcode*) itself and compares it with the page's |
 | Know what you missed | says nothing | records the gaps it knows of, and never reads silence as "it did not run" |
-| Vendor scripts | knows no vendor | finds the loops of Cloudflare, Humbucker and DataDome by their shape, without code made for one vendor |
+| Vendor scripts | knows no vendor | finds the loops of Cloudflare, Humbucker, DataDome and PerimeterX by their shape, without code made for one vendor |
 | Check it later | the session is gone | `vmscope verify` works out the result again from the saved files |
 
 ## Vendors
@@ -32,13 +32,16 @@ vmscope looks for the shape of a VM, not for a vendor's name. When a vendor ship
 |---|---|---|
 | **Cloudflare** (challenge page and Turnstile) | ✅ works | All 6 VM loops checked on a live page, 3 in the page and 3 in Turnstile. 333 of 333 checks matched, across three different builds. |
 | **Humbucker** | ✅ works | 6 VM loops checked on a live page, in every one of 4 visits. 3 more were found, but the page did not run them. |
-| **DataDome** | 🔨 partly works | Device check: its VM loop was checked on a live page, 111 of 111 checks matched, and the page let the visit through. Slider captcha: checked on a saved page, not on a live one yet. |
+| **DataDome** | ✅ works | Device check: its VM loop was checked on a live page, 111 of 111 checks matched, and the page let the visit through. Slider captcha: both VM loops checked while a person solved it, 111 of 111 each. |
+| **PerimeterX (HUMAN)** | ✅ works | Its VM loop was checked on live pages of four sites, 16 of 16 checks matched, once while a person solved "Press & Hold". Its captcha also uses WebAssembly, which vmscope does not look into yet. |
 | **Akamai** | 🔨 work in progress | The VM is analyzed from saved scripts. Support is planned next. |
 | **Kasada** | 🔨 work in progress | The VM is analyzed from saved scripts. Support is planned next. |
 | **F5 Shape** | 🔨 work in progress | The VM is analyzed from saved scripts. Support is planned next. |
-| **PerimeterX (HUMAN)**, **AWS WAF**, **Fastly** | 🔨 work in progress | Their challenges were seen on live pages. Whether they use a VM is being looked at. |
+| **AWS WAF**, **Fastly** | 🔨 work in progress | Their challenges were seen on live pages. Whether they use a VM is being looked at. |
 
-Measured with Chrome 159 on macOS, Cloudflare and Humbucker on 30 December 2026, DataDome on 1 January 2027. More vendors will follow.
+Measured with Chrome 159 on macOS, Cloudflare and Humbucker on 30 December 2026, DataDome and PerimeterX on 1 and 2 January 2027. More vendors will follow.
+
+It is not limited to these vendors. On a large betting site that runs a VM of its own, which vmscope had no special code for, 16 of 16 checks matched too.
 
 It does not solve or bypass a challenge. With `--person` you can solve one yourself in the window, and vmscope shows page by page what it saw before and after.
 
@@ -81,6 +84,8 @@ Each command answers one question. They all work today in the development versio
 | What happens if I solve the challenge myself? | [`run --person`](#--person-solve-the-challenge-yourself) |
 | Does the page act differently with a debugger, or in an incognito window? | [`compare`](#compare-change-one-thing-and-see-what-differs) |
 | What differs between the visits that passed and the others? | [`outcomes`](#outcomes-what-separates-the-visits-that-passed) |
+| What did the page send, and what came back? | [`--capture`](#--capture-keep-the-traffic-of-a-visit) |
+| How does the page look from another country? | [`--proxy`](#--proxy-visit-from-another-country) |
 | Did I miss anything on this page? | [`complete`](#complete-what-was-not-seen) |
 | Which instructions ran, in which order? | [`trace`](#trace-the-checked-instructions-in-order) |
 | Where is the bytecode? | [`code`](#code-the-bytecode-as-files) |
@@ -116,6 +121,27 @@ vmscope run https://example.com --person --save solved
 Shows the browser window and waits while you click the checkbox, move the slider or pick the pictures. vmscope clicks nothing itself. It records what the scripts did and shows page by page what it saw before and after.
 
 **What it gives you:** a recording of a challenge that a person really solved, to hold against one that failed. It also works with `compare`, where you solve it once in each visit.
+
+### `--capture`: keep the traffic of a visit
+
+```nushell
+vmscope run https://example.com --save out --capture all
+vmscope capture out --address challenge
+```
+
+Keeps every request of the visit in order, with address, status and sizes. You choose what else is kept: `headers`, `cookies`, `sent`, `answers`, or `all`. The second command lists the requests, and `--show 12` prints one in full.
+
+**What it gives you:** what the scripts sent and what the server answered, beside what the VM did. Such a folder can hold logins and cookies, so keep it on your computer.
+
+### `--proxy`: visit from another country
+
+```nushell
+vmscope run https://example.com --proxy proxies.json --proxy-country US
+```
+
+Sends the whole visit through an HTTP proxy from your file, and nothing around it. If no page comes through the proxy, you get an error and no result. The login is never shown or saved. The time zone and language stay those of your computer.
+
+**What it gives you:** pages that are blocked by country, and a way to see whether your address is the reason for a refusal.
 
 ### `compare`: change one thing and see what differs
 
@@ -245,7 +271,7 @@ A recording holds full addresses and the text of every script. Look through it b
 - **A sample, not a full trace:** 16 matching checks per loop, more for some kinds of loops or if you ask for them, and up to 16 loops per run. Tracing every instruction is on the roadmap.
 - **Known loop shapes only.** If it finds none, the page can still have a VM. It does not look inside WebAssembly.
 - **A blind moment in Chrome 159:** after a page asks for another document, no breakpoint stops until that document arrives or the request ends. vmscope records it.
-- **It can be noticed.** Stops take time, and a page can measure time. `compare` can also visit a page without the debugger and show what differed, but not why.
+- **It can be noticed.** Stops take time, and a page can measure time. In rare cases a stop also makes Chrome run a small piece of the page's own code. A way to check a loop without stopping the page is being worked on. `compare` can also visit a page without the debugger and show what differed, but not why.
 - **Chrome only,** tested on macOS. On Linux, 1,150 offline tests and 33 of 35 tests in Chrome passed on 31 December 2026. The other two need a screen, and the server had none. Other browsers and systems are not supported.
 
 ## Roadmap
@@ -266,20 +292,22 @@ A recording holds full addresses and the text of every script. Look through it b
 | ✅ | `outcomes`: list what separates visits that passed from visits that failed |
 | ⬜ | Which script and line sent a request, as far as Chrome tells |
 | 🔨 | `complete`: one report that lists everything loaded and everything missed |
-| 🔨 | Keep the traffic of a visit beside what the scripts did: requests, headers, cookies, what was sent and answered |
-| 🔨 | Visit through a proxy, for pages that are blocked by country |
+| ✅ | Keep the traffic of a visit beside what the scripts did: requests, headers, cookies, what was sent and answered |
+| ✅ | Visit through a proxy, for pages that are blocked by country |
 | ⬜ | Record mouse, touch and key events while a person solves a challenge |
 | ⬜ | Which browser values a script reads, and which it looked for and did not find |
-| ⬜ | `disasm`: a listing of the bytecode that marks each line as observed or computed |
+| 🔨 | `disasm`: a listing of the bytecode that marks each line as observed or computed |
 | ✅ | Count how often each part of a script ran, without the debugger |
 | ✅ | Show only a part of a long trace |
-| 🔨 | DataDome, Akamai, Kasada and F5 Shape on live pages |
+| ✅ | DataDome and PerimeterX on live pages |
+| 🔨 | Akamai, Kasada and F5 Shape on live pages |
+| 🔨 | Check a loop without stopping the page |
+| ⬜ | Set your own breakpoints, step and watch values, also in scripts without a VM |
 | 🔨 | Tested on Linux |
 
 | | Later |
 |---|---|
 | ⬜ | Trace every instruction instead of a sample |
-| ⬜ | Read values at a place you choose, also in scripts without a VM |
 | ⬜ | Report what changed between two builds of a script |
 | ⬜ | Search a recording for a value, and list the strings decoded at run time |
 | 🔨 | Vendor packs: how to recognize one vendor's challenge (works), and which stages it should show, so that a missing one is reported |
